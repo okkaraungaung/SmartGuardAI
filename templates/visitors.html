@@ -1,5 +1,4 @@
-{% extends "base.html" %}
-{% block content %}
+{% extends "base.html" %} {% block content %}
 
 <style>
   .face-page {
@@ -179,13 +178,17 @@
     color: #d63838;
   }
 
-  /* Scanner area */
+  /* Scanner area with Full-Frame 4:3 Viewport + Centered Biometric Ring */
   .face-scanner-stage {
-    background: radial-gradient(circle at center, #1b2b47 0%, #101a2b 65%, #0b1320 100%);
+    background: radial-gradient(
+      circle at center,
+      #1b2b47 0%,
+      #101a2b 65%,
+      #0b1320 100%
+    );
     border: 1px solid #263a58;
     border-radius: 18px;
-    min-height: 335px;
-    padding: 22px 14px;
+    padding: 20px 14px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -194,72 +197,50 @@
     position: relative;
   }
 
-  .face-scanner-stage::before {
-    content: "";
-    position: absolute;
-    width: 300px;
-    height: 300px;
-    border-radius: 50%;
-    border: 1px solid rgba(68, 160, 255, 0.08);
-    pointer-events: none;
-  }
-
-  .face-scanner-stage::after {
-    content: "";
-    position: absolute;
-    width: 250px;
-    height: 250px;
-    border-radius: 50%;
-    border: 1px solid rgba(68, 160, 255, 0.07);
-    pointer-events: none;
-  }
-
-  .face-scanner-orbit {
+  .face-fullframe-viewport {
     position: relative;
-    width: 270px;
-    height: 270px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 100%;
+    max-width: 440px;
+    aspect-ratio: 4 / 3;
+    background: #080d16;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid #263f60;
+    box-shadow:
+      0 0 0 5px rgba(42, 130, 255, 0.07),
+      0 0 28px rgba(27, 139, 255, 0.16);
     z-index: 2;
+  }
+
+  .face-fullframe-viewport video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: scaleX(-1);
+    display: block;
+  }
+
+  .face-ring-guide {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 214px;
+    height: 214px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1.5px dashed rgba(75, 197, 255, 0.45);
+    pointer-events: none;
   }
 
   #faceIdDial {
     position: absolute;
-    inset: 0;
+    top: 50%;
+    left: 50%;
     width: 270px;
     height: 270px;
+    transform: translate(-50%, -50%);
     pointer-events: none;
-    filter: drop-shadow(0 0 5px rgba(46, 167, 255, 0.12));
-  }
-
-  .face-camera-circle {
-    width: 214px;
-    height: 214px;
-    border-radius: 50%;
-    overflow: hidden;
-    background: #080d16;
-    position: relative;
-    border: 3px solid #263f60;
-    box-shadow:
-      0 0 0 6px rgba(42, 130, 255, 0.07),
-      0 0 25px rgba(27, 139, 255, 0.15);
-  }
-
-  .face-camera-circle video {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform: scaleX(-1);
-  }
-
-  .face-camera-circle::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(75, 197, 255, 0.2);
-    pointer-events: none;
+    filter: drop-shadow(0 0 6px rgba(46, 167, 255, 0.18));
   }
 
   .face-camera-label {
@@ -286,7 +267,23 @@
   }
 
   #scanInstruction {
-    color: #9fb5d0 !important;
+    color: #9fb5d0;
+  }
+
+  #scanInstruction.text-success {
+    color: #4ade80 !important;
+  }
+
+  #scanInstruction.text-warning {
+    color: #facc15 !important;
+  }
+
+  #scanInstruction.text-danger {
+    color: #f87171 !important;
+  }
+
+  #scanInstruction.text-primary {
+    color: #60a5fa !important;
   }
 
   /* Manual enrollment */
@@ -338,7 +335,9 @@
   .face-profile-card {
     border-radius: 15px !important;
     border: 1px solid #e8edf4 !important;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
   }
 
   .face-profile-card:hover {
@@ -389,12 +388,6 @@
     text-align: center;
   }
 
-  @media (max-width: 991px) {
-    .face-scanner-stage {
-      min-height: 310px;
-    }
-  }
-
   @media (max-width: 576px) {
     .face-title {
       font-size: 22px;
@@ -408,13 +401,18 @@
       padding: 14px;
     }
 
-    .face-scanner-orbit {
-      transform: scale(0.88);
-      margin: -10px 0;
-    }
-
     .face-scanner-stage {
       padding: 15px 8px;
+    }
+
+    .face-ring-guide {
+      width: 174px;
+      height: 174px;
+    }
+
+    #faceIdDial {
+      width: 220px;
+      height: 220px;
     }
 
     .face-profile-image {
@@ -424,23 +422,23 @@
 </style>
 
 <div class="face-page">
-
   <!-- Page Heading -->
   <div class="face-header">
     <div class="face-eyebrow">SmartGuard AI · Identity System</div>
     <h2 class="face-title">Face ID Enrollment</h2>
     <div class="face-description">
-      Register identities, capture multiple angles, and manage recognized profiles.
+      Register identities, capture multiple angles, and manage recognized
+      profiles.
     </div>
   </div>
 
   <div class="row g-4 mb-4">
-
     <!-- Option A: Face Scanner -->
     <div class="col-lg-7">
       <div class="card face-scanner-card h-100">
-
-        <div class="card-header d-flex justify-content-between align-items-center">
+        <div
+          class="card-header d-flex justify-content-between align-items-center"
+        >
           <div class="face-section-label">
             <span class="face-number">01</span>
             <span>360° Face Recognition Scanner</span>
@@ -449,7 +447,6 @@
         </div>
 
         <div class="card-body">
-
           <!-- Input Controls -->
           <div class="row g-2 mb-3">
             <div class="col-md-5">
@@ -492,32 +489,25 @@
             </div>
           </div>
 
-          <!-- Apple Face ID Circular Viewport with 36 Radial SVG Ticks -->
+          <!-- Full-Frame 4:3 Camera Viewport with Centered 360° Radial SVG Dial -->
           <div class="face-scanner-stage">
-            <div class="face-scanner-orbit">
+            <div class="face-fullframe-viewport">
+              <video id="webcamPreview" autoplay playsinline muted></video>
+              <div class="face-ring-guide"></div>
               <svg id="faceIdDial" viewBox="0 0 270 270"></svg>
-              <div class="face-camera-circle">
-                <video
-                  id="webcamPreview"
-                  autoplay
-                  playsinline
-                  muted
-                ></video>
-              </div>
             </div>
 
             <div class="face-camera-label">Biometric Optical Ring</div>
 
             <div class="face-instruction-box">
               <div id="scanInstruction" class="fw-bold text-center mt-1">
-                Enter your name and click "Start Face ID Scan", then slowly roll your
-                head in a circle.
+                Enter your name and click "Start Face ID Scan", make sure only
+                you are in the frame, and slowly roll your head in a circle.
               </div>
             </div>
           </div>
 
           <canvas id="captureCanvas" style="display: none"></canvas>
-
         </div>
       </div>
     </div>
@@ -525,7 +515,6 @@
     <!-- Option B: Manual Photo Upload -->
     <div class="col-lg-5">
       <div class="card face-manual-card h-100">
-
         <div class="card-header">
           <div class="face-section-label">
             <span class="face-number">02</span>
@@ -534,15 +523,13 @@
         </div>
 
         <div class="card-body">
-
           <div class="face-manual-banner">
             <strong>Alternative enrollment method</strong><br />
-            Register a profile using multiple facial photographs instead of a live
-            circular scan.
+            Register a profile using multiple facial photographs instead of a
+            live circular scan.
           </div>
 
           <form method="POST" enctype="multipart/form-data">
-
             <div class="mb-3">
               <label class="face-input-label">Full Name</label>
               <input
@@ -576,37 +563,28 @@
                 Upload & Extract
               </button>
             </div>
-
           </form>
-
         </div>
       </div>
     </div>
-
   </div>
 
   <!-- Registered Profiles -->
   <div class="card face-profile-section">
-
     <div class="card-header d-flex justify-content-between align-items-center">
       <div class="face-section-label">
         <span class="face-number">03</span>
         <span>Registered Profiles</span>
       </div>
 
-      <span class="face-profile-count">
-        {{ users|length }} Profiles
-      </span>
+      <span class="face-profile-count"> {{ users|length }} Profiles </span>
     </div>
 
     <div class="card-body">
       <div class="row g-3">
-
         {% for user in users %}
         <div class="col-md-4 col-lg-3 col-sm-6">
-
           <div class="card face-profile-card h-100 text-center">
-
             <img
               src="{{ url_for('serve_face', filename=user.face_image) }}"
               class="face-profile-image"
@@ -614,10 +592,7 @@
             />
 
             <div class="card-body">
-
-              <h6 class="face-profile-name">
-                {{ user.name }}
-              </h6>
+              <h6 class="face-profile-name">{{ user.name }}</h6>
 
               <span class="badge face-sample-badge">
                 {{ user.embedding|length if user.embedding and user.embedding[0]
@@ -632,29 +607,25 @@
                 method="POST"
                 action="{{ url_for('remove_visitor', user_id=user.id) }}"
               >
-                <button type="submit" class="btn btn-sm btn-outline-danger w-100">
+                <button
+                  type="submit"
+                  class="btn btn-sm btn-outline-danger w-100"
+                >
                   Remove Profile
                 </button>
               </form>
-
             </div>
           </div>
-
         </div>
 
         {% else %}
         <div class="col-12">
-          <div class="face-empty">
-            No family members registered yet.
-          </div>
+          <div class="face-empty">No family members registered yet.</div>
         </div>
         {% endfor %}
-
       </div>
     </div>
-
   </div>
-
 </div>
 
 <script>
@@ -736,7 +707,7 @@
     document.getElementById("cancelScanBtn").classList.add("d-none");
     document.getElementById("stepCounter").innerText = "0%";
     document.getElementById("scanInstruction").className =
-      "fw-bold text-center text-muted mt-2";
+      "fw-bold text-center text-muted mt-1";
     document.getElementById("scanInstruction").innerText = "Scan cancelled.";
   }
 
@@ -762,17 +733,17 @@
     ipBtn.disabled = true;
     cancelBtn.classList.remove("d-none");
     counterEl.innerText = "0%";
-    statusEl.className = "fw-bold text-center text-primary mt-2";
+    statusEl.className = "fw-bold text-center text-primary mt-1";
     statusEl.innerText = "Position your face inside the center circle...";
 
     try {
       activeStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 480 },
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
       });
       video.srcObject = activeStream;
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 800));
     } catch (err) {
-      statusEl.className = "fw-bold text-center text-danger mt-2";
+      statusEl.className = "fw-bold text-center text-danger mt-1";
       statusEl.innerText =
         "Webcam access denied. Allow camera permission in your browser.";
       startBtn.disabled = false;
@@ -781,15 +752,9 @@
       return;
     }
 
-    // Crop to the centered Face ID circle area so bystanders on the sides are excluded
-    const vw = video.videoWidth || 640;
-    const vh = video.videoHeight || 480;
-    const cropSize = Math.round(Math.min(vw, vh) * 0.72);
-    const sx = Math.round((vw - cropSize) / 2);
-    const sy = Math.round((vh - cropSize) / 2);
-
-    canvas.width = 400;
-    canvas.height = 400;
+    // Full native resolution (zero cropping or upscaling) for crisp image quality
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
     const ctx = canvas.getContext("2d");
 
     scanningActive = true;
@@ -800,8 +765,8 @@
     const sectorEmbeddings = {}; // sector -> embedding
 
     while (scanningActive) {
-      ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 400, 400);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
 
       try {
         const resp = await fetch("{{ url_for('check_pose') }}", {
@@ -817,10 +782,10 @@
         const res = await resp.json();
 
         if (!res.detected) {
-          statusEl.className = "fw-bold text-center text-danger mt-2";
+          statusEl.className = "fw-bold text-center text-danger mt-1";
           statusEl.innerText = "Position your face inside the center circle";
         } else if (res.too_far) {
-          statusEl.className = "fw-bold text-center text-warning mt-2";
+          statusEl.className = "fw-bold text-center text-warning mt-1";
           statusEl.innerText = "Move slightly closer to the camera";
         } else if (res.matched && res.embedding) {
           // Step 1: Auto-calibrate center baseline on first clear detection
@@ -830,7 +795,7 @@
             calibrated = true;
             frontPreviewFrame = dataUrl;
             sectorEmbeddings["center"] = res.embedding;
-            statusEl.className = "fw-bold text-center text-success mt-2";
+            statusEl.className = "fw-bold text-center text-success mt-1";
             statusEl.innerText =
               "Move your head slowly in a circle to complete the ring...";
           } else if (res.sector !== "center" && !sectorEmbeddings[res.sector]) {
@@ -864,7 +829,7 @@
     const finalEmbeddings = Object.values(sectorEmbeddings);
     if (finalEmbeddings.length < 4) return;
 
-    statusEl.className = "fw-bold text-center text-success mt-2";
+    statusEl.className = "fw-bold text-center text-success mt-1";
     statusEl.innerText = "Face ID Complete! Saving profile...";
 
     const saveResp = await fetch("{{ url_for('scan_visitor') }}", {
@@ -880,7 +845,7 @@
     if (saveResult.ok) {
       window.location.reload();
     } else {
-      statusEl.className = "fw-bold text-center text-danger mt-2";
+      statusEl.className = "fw-bold text-center text-danger mt-1";
       statusEl.innerText = saveResult.message;
       startBtn.disabled = false;
       ipBtn.disabled = false;
@@ -917,7 +882,7 @@
 
     for (let i = 0; i < 5; i++) {
       counterEl.innerText = `${(i + 1) * 20}%`;
-      statusEl.className = "fw-bold text-center text-primary mt-2";
+      statusEl.className = "fw-bold text-center text-primary mt-1";
       statusEl.innerText = ipPrompts[i];
       await new Promise((r) => setTimeout(r, 1100));
 
@@ -930,7 +895,7 @@
         });
         const res = await resp.json();
         if (res.message) {
-          statusEl.className = "fw-bold text-center text-danger mt-2";
+          statusEl.className = "fw-bold text-center text-danger mt-1";
           statusEl.innerText =
             res.message + " Start Live Camera first on the Live Camera tab.";
           startBtn.disabled = false;
@@ -948,7 +913,7 @@
         }
       }
       if (!captured) {
-        statusEl.className = "fw-bold text-center text-danger mt-2";
+        statusEl.className = "fw-bold text-center text-danger mt-1";
         statusEl.innerText =
           "Could not detect face on IP camera. Stand closer in view.";
         startBtn.disabled = false;
