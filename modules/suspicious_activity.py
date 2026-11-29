@@ -123,22 +123,24 @@ class SecurityEventEngine:
                 continue
 
             in_roi = self.is_inside_roi(info["last_bbox"], frame_shape)
+            is_unknown = (info["name"] == "Unknown")
             state = self.roi_dwell_state.get(tid)
 
-            if in_roi:
-                if state is None or not state["in_roi"]:
-                    self.roi_dwell_state[tid] = {"roi_enter_time": timestamp, "in_roi": True}
+            # Only accumulate loitering dwell time while BOTH inside ROI AND classified as Unknown
+            if in_roi and is_unknown:
+                if state is None or not state.get("counting"):
+                    self.roi_dwell_state[tid] = {"unknown_roi_enter": timestamp, "counting": True}
                     roi_dwell = 0.0
                 else:
-                    roi_dwell = round(max(0.0, timestamp - state["roi_enter_time"]), 1)
+                    roi_dwell = round(max(0.0, timestamp - state["unknown_roi_enter"]), 1)
             else:
-                self.roi_dwell_state[tid] = {"roi_enter_time": None, "in_roi": False}
+                self.roi_dwell_state[tid] = {"unknown_roi_enter": None, "counting": False}
                 roi_dwell = 0.0
 
             info["in_roi"] = in_roi
             info["roi_dwell"] = roi_dwell
 
-            if info["name"] != "Unknown" or not in_roi:
+            if not is_unknown or not in_roi:
                 continue
 
             if (self.enable_unknown or self.enable_loitering) and roi_dwell > self.loitering_threshold:
