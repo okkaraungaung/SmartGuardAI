@@ -162,7 +162,7 @@ class SecurityEventEngine:
         current_packages = []
         for det in detections:
             lbl = det["label"]
-            if lbl in {"backpack", "handbag", "suitcase"}:
+            if lbl in {"cardboard box", "parcel", "package", "backpack", "handbag", "suitcase"}:
                 x1, y1, x2, y2 = det["bbox"]
                 cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
                 current_packages.append((lbl, (cx, cy), det["bbox"], det["confidence"]))

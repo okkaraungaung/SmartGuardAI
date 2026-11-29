@@ -1,11 +1,27 @@
 import cv2
-from ultralytics import YOLO
+from ultralytics import YOLOWorld
+
+PACKAGE_LABELS = {"cardboard box", "parcel", "package", "backpack", "handbag", "suitcase"}
 
 
 class ObjectDetector:
-    def __init__(self, model_path="yolov8n.pt", target_classes=None, conf_threshold=0.40):
-        self.model = YOLO(model_path)
-        self.target_classes = target_classes or {0: "person"}
+    def __init__(self, model_path="yolov8s-worldv2.pt", target_classes=None, conf_threshold=0.30):
+        # Override default yolov8n.pt from app.py so YOLOWorld always loads a WorldModel
+        if not model_path or "world" not in model_path:
+            model_path = "yolov8s-worldv2.pt"
+
+        self.model = YOLOWorld(model_path)
+        self.custom_classes = [
+            "person",
+            "cardboard box",
+            "parcel",
+            "package",
+            "backpack",
+            "handbag",
+            "suitcase",
+        ]
+        self.model.set_classes(self.custom_classes)
+        self.target_classes = {idx: name for idx, name in enumerate(self.custom_classes)}
         self.conf_threshold = conf_threshold
 
         self.colors = {
@@ -21,12 +37,11 @@ class ObjectDetector:
 
     def detect_and_track(self, frame):
         """
-        Runs YOLOv8 + ByteTrack with a short 3-frame buffer so boxes vanish immediately when someone leaves.
+        Runs YOLOWorld + ByteTrack with a short 3-frame buffer so boxes vanish immediately when someone leaves.
         """
         results = self.model.track(
             source=frame,
-            conf=max(self.conf_threshold, 0.50),
-            classes=list(self.target_classes.keys()),
+            conf=min(self.conf_threshold, 0.30),
             persist=True,
             tracker="custom_bytetrack.yaml",
             verbose=False
@@ -40,9 +55,14 @@ class ObjectDetector:
         for box in boxes:
             cls_id = int(box.cls[0].item())
             conf = round(float(box.conf[0].item()), 3)
+            label = self.target_classes.get(cls_id, "unknown")
+
+            # Keep higher confidence bar for people to prevent false human detections
+            if label == "person" and conf < max(self.conf_threshold, 0.45):
+                continue
+
             x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
             track_id = int(box.id[0].item()) if box.id is not None else None
-            label = self.target_classes.get(cls_id, "unknown")
 
             detections.append({
                 "track_id": track_id,
@@ -54,6 +74,7 @@ class ObjectDetector:
             })
 
         return detections
+
     def draw_detections(self, frame, detections):
         """
         Draws bounding boxes for People (with Name/Unknown + dwell timer) and Packages only.
@@ -80,7 +101,7 @@ class ObjectDetector:
                     extra = f" ({face_score:.2f})" if face_score > 0 else ""
                 id_prefix = f"ID #{tid} | " if tid is not None else ""
                 text = f"{id_prefix}{display_name}{extra}"
-            elif label in {"backpack", "handbag", "suitcase"}:
+            elif label in PACKAGE_LABELS:
                 color = self.colors["package"]
                 text = f"Package ({label}) {det['confidence']:.2f}"
             else:
