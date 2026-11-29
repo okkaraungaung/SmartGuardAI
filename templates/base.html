@@ -213,6 +213,60 @@
         padding-right: 26px;
       }
 
+      /* Shared page heading treatment across the full application. */
+      .dashboard-page .page-title,
+      .events-page .page-title,
+      .face-page .face-title,
+      .sg-page .sg-title,
+      .settings-page .settings-heading h2,
+      .monitor-page .monitor-heading h2 {
+        color: #17263c !important;
+        font-weight: 800;
+        letter-spacing: -1px;
+        line-height: 1.15;
+      }
+
+      .dashboard-page .page-subtitle,
+      .events-page .page-subtitle,
+      .face-page .face-description,
+      .sg-page .sg-subtitle,
+      .settings-page .settings-heading p,
+      .monitor-page .monitor-heading p {
+        color: #6f8299 !important;
+        line-height: 1.6;
+      }
+
+      .dashboard-page .eyebrow,
+      .events-page .eyebrow,
+      .face-page .face-eyebrow,
+      .sg-page .sg-eyebrow {
+        color: #1687bc;
+      }
+
+      .settings-page .settings-heading,
+      .monitor-page .monitor-heading,
+      .face-page .face-header,
+      .sg-page .sg-heading,
+      .events-page .events-heading,
+      .dashboard-page .page-heading {
+        margin-bottom: 22px;
+      }
+
+      /* The live camera view prioritizes the stream when monitoring is active. */
+      .container.mb-5:has(.monitor-page.is-running) {
+        margin-bottom: 12px !important;
+      }
+
+      .container.mb-5:has(.monitor-page.is-running) > .alert {
+        display: none;
+      }
+
+      .navbar:has(+ .container .monitor-page.is-running) {
+        margin-bottom: 12px !important;
+        padding-top: 10px;
+        padding-bottom: 10px;
+      }
+
       /* A soft glow behind the content */
       .container.mb-5 > * {
         animation: appear 0.35s ease both;
@@ -560,6 +614,107 @@
         .table thead th,
         .table tbody td {
           padding: 11px 12px;
+        }
+      }
+
+      /* One consistent visual language for every product page. */
+      :root {
+        --primary: #16a8d4;
+        --primary-dark: #137fc1;
+        --background: #f2f6fb;
+        --border: #e2eaf3;
+      }
+
+      body {
+        background:
+          radial-gradient(ellipse at 0% 0%, rgba(56, 189, 248, .09), transparent 32%),
+          radial-gradient(ellipse at 100% 10%, rgba(99, 102, 241, .055), transparent 28%),
+          #f2f6fb !important;
+      }
+
+      .navbar {
+        margin-bottom: 24px !important;
+        padding-top: 13px;
+        padding-bottom: 13px;
+        background:
+          radial-gradient(circle at 82% -100%, rgba(14, 165, 233, .2), transparent 60%),
+          linear-gradient(120deg, #07111f, #0c192b 58%, #10223a) !important;
+      }
+
+      .dashboard-page .page-heading,
+      .events-page .events-heading,
+      .face-page .face-header,
+      .sg-page .sg-heading,
+      .settings-page .settings-heading,
+      .monitor-page .monitor-heading {
+        position: relative;
+        padding-left: 14px;
+        border-left: 3px solid #25b8e5;
+      }
+
+      .dashboard-page .eyebrow,
+      .events-page .eyebrow,
+      .face-page .face-eyebrow,
+      .sg-page .sg-eyebrow {
+        font-size: 10px;
+        letter-spacing: 1.7px;
+        font-weight: 800;
+      }
+
+      .dashboard-page .page-title,
+      .events-page .page-title,
+      .face-page .face-title,
+      .sg-page .sg-title,
+      .settings-page .settings-heading h2,
+      .monitor-page .monitor-heading h2 {
+        font-size: clamp(24px, 2.2vw, 30px);
+      }
+
+      .container.mb-5 > .alert {
+        box-shadow: 0 8px 24px rgba(22, 45, 76, .06);
+      }
+
+      .form-control:focus,
+      .form-select:focus,
+      .form-check-input:focus {
+        outline: none;
+      }
+
+      .btn:focus-visible,
+      a:focus-visible,
+      .form-control:focus-visible,
+      .form-select:focus-visible {
+        outline: 2px solid #2ab9e6;
+        outline-offset: 2px;
+      }
+
+      .table thead th:first-child {
+        border-top-left-radius: 8px;
+      }
+
+      .table thead th:last-child {
+        border-top-right-radius: 8px;
+      }
+
+      @media (max-width: 991px) {
+        .navbar-nav {
+          flex-wrap: wrap;
+          row-gap: 4px;
+        }
+      }
+
+      @media (max-width: 576px) {
+        .navbar {
+          margin-bottom: 18px !important;
+        }
+
+        .dashboard-page .page-heading,
+        .events-page .events-heading,
+        .face-page .face-header,
+        .sg-page .sg-heading,
+        .settings-page .settings-heading,
+        .monitor-page .monitor-heading {
+          padding-left: 11px;
         }
       }
     </style>

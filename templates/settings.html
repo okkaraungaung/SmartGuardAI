@@ -356,6 +356,107 @@
         width: 100%;
     }
 }
+/* Clearer, softer settings hierarchy */
+.settings-page {
+    --settings-line: rgba(125, 184, 220, .15);
+}
+
+.settings-heading {
+    margin-bottom: 18px;
+    padding: 2px 2px 0;
+}
+
+.settings-heading h2 {
+    font-size: clamp(24px, 2vw, 30px);
+    letter-spacing: -1.2px;
+}
+
+.settings-tag {
+    background: linear-gradient(135deg, #102b40, #0b1b2b);
+    border-color: rgba(91, 190, 231, .24);
+    box-shadow: inset 0 1px rgba(255,255,255,.04);
+}
+
+.settings-container {
+    border-color: var(--settings-line);
+    border-radius: 20px;
+    background: linear-gradient(145deg, #091624, #0b1928);
+    box-shadow: 0 20px 48px rgba(4, 14, 27, .16), inset 0 1px rgba(255,255,255,.035);
+}
+
+.settings-top-banner {
+    background:
+        radial-gradient(ellipse at 88% 8%, rgba(26, 126, 170, .27), transparent 42%),
+        linear-gradient(120deg, #091726, #0d2237 70%, #102b42);
+}
+
+.banner-icon,
+.section-icon {
+    box-shadow: inset 0 1px rgba(255,255,255,.05), 0 8px 22px rgba(1, 10, 20, .16);
+}
+
+.settings-body {
+    padding: clamp(18px, 3vw, 30px);
+}
+
+.settings-section {
+    margin-bottom: 22px;
+}
+
+.section-heading {
+    margin-bottom: 14px;
+}
+
+.setting-input-card,
+.rule-card {
+    background: linear-gradient(145deg, #0d1d2d, #0b1a29);
+    border-color: rgba(125, 184, 220, .14);
+    border-radius: 13px;
+    box-shadow: inset 0 1px rgba(255,255,255,.025);
+}
+
+.setting-input-card:hover,
+.rule-card:hover {
+    background: linear-gradient(145deg, #102338, #0e2032);
+    border-color: rgba(88, 185, 230, .3);
+}
+
+.setting-input-card .form-control {
+    background: #081522 !important;
+    border-color: rgba(125, 184, 220, .2) !important;
+}
+
+.setting-input-card .form-control:focus {
+    border-color: #39c8f5 !important;
+    box-shadow: 0 0 0 3px rgba(39, 189, 232, .13) !important;
+}
+
+.rule-card {
+    min-height: 76px;
+    padding: 14px 16px;
+}
+
+.rule-symbol {
+    box-shadow: inset 0 1px rgba(255,255,255,.04);
+}
+
+.settings-divider {
+    border-top-color: rgba(125, 184, 220, .13);
+    margin: 22px 0;
+}
+
+.btn-settings-save,
+.btn-settings-test {
+    border-radius: 10px;
+    padding: 11px 18px;
+}
+
+.btn-settings-save:focus-visible,
+.btn-settings-test:focus-visible,
+.rule-card .form-check-input:focus-visible {
+    outline: 2px solid #67dafa;
+    outline-offset: 2px;
+}
 </style>
 
 <div class="settings-page">
@@ -515,22 +616,8 @@
                             </div>
                         </div>
 
-                        <div class="rule-card">
-                            <div class="rule-info">
-                                <div class="rule-symbol">⌖</div>
-                                <div>
-                                    <h6>Vehicle Entry Alerts</h6>
-                                    <p>Track vehicles near the entrance</p>
-                                </div>
-                            </div>
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox"
-                                       name="enable_vehicle" id="swVehicle"
-                                       {% if settings.enable_vehicle == '1' %}checked{% endif %}>
-                            </div>
-                        </div>
-
                     </div>
+                    <input type="hidden" name="enable_vehicle" value="{{ 'on' if settings.enable_vehicle == '1' else '' }}">
                 </div>
 
                 <hr class="settings-divider">

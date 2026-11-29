@@ -619,6 +619,7 @@
 </style>
 
 <div class="events-page">
+  {% set visible_events = events | rejectattr('event_type', 'equalto', 'Vehicle Detected') | list %}
 
   <!-- PAGE HEADING -->
   <div class="events-heading">
@@ -652,7 +653,7 @@
           <div class="hero-counter">
             <div class="hero-counter-label">Matching Records</div>
             <div class="hero-counter-number">
-              {{ events|length }} <small>events</small>
+              {{ visible_events|length }} <small>events</small>
             </div>
           </div>
         </div>
@@ -691,8 +692,7 @@
                 ('ALL', 'All Events'),
                 ('Unknown Person', 'Unknown Person'),
                 ('Loitering', 'Loitering'),
-                ('Package Detected', 'Package Detected'),
-                ('Vehicle Detected', 'Vehicle Detected')
+                ('Package Detected', 'Package Detected')
             ] %}
             <option value="{{ opt_val }}" {{ 'selected' if selected_type == opt_val else '' }}>{{ opt_label }}</option>
             {% endfor %}
@@ -744,7 +744,7 @@
         </div>
       </div>
 
-      <span class="total-badge">{{ events|length }} Records</span>
+      <span class="total-badge">{{ visible_events|length }} Records</span>
     </div>
 
     <div class="table-responsive">
@@ -763,7 +763,7 @@
         </thead>
 
         <tbody>
-          {% for ev in events %}
+          {% for ev in visible_events %}
           <tr>
 
             <!-- ID -->

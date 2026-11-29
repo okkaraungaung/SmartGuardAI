@@ -582,6 +582,7 @@
 </style>
 
 <div class="dashboard-page">
+  {% set visible_recent_events = stats.recent_events | rejectattr('event_type', 'equalto', 'Vehicle Detected') | list %}
 
   <!-- PAGE HEADING -->
   <div class="page-heading">
@@ -770,7 +771,7 @@
         </thead>
 
         <tbody>
-          {% for ev in stats.recent_events %}
+          {% for ev in visible_recent_events %}
           <tr>
             <!-- SNAPSHOT -->
             <td style="width: 110px">

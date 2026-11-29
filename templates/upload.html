@@ -365,6 +365,7 @@
 </style>
 
 <div class="sg-page">
+  {% set visible_security_events = summary.security_events | rejectattr('event_type', 'equalto', 'Vehicle Detected') | list %}
 
   <!-- Page Header -->
   <div class="sg-heading">
@@ -531,7 +532,7 @@
         </div>
 
         <span class="sg-event-count">
-          {{ summary.security_events|length }} Events
+          {{ visible_security_events|length }} Events
         </span>
       </div>
     </div>
@@ -539,7 +540,7 @@
     <div class="card-body">
       <div class="row g-4">
 
-        {% for ev in summary.security_events %}
+        {% for ev in visible_security_events %}
         <div class="col-md-6 col-xl-4">
           <div class="card sg-event-card h-100">
 
