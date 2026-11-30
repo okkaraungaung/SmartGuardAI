@@ -6,7 +6,6 @@ PACKAGE_LABELS = {"cardboard box", "parcel", "package", "backpack", "handbag", "
 
 class ObjectDetector:
     def __init__(self, model_path="yolov8s-worldv2.pt", target_classes=None, conf_threshold=0.30):
-        # Override default yolov8n.pt from app.py so YOLOWorld always loads a WorldModel
         if not model_path or "world" not in model_path:
             model_path = "yolov8s-worldv2.pt"
 
@@ -14,6 +13,9 @@ class ObjectDetector:
         self.custom_classes = [
             "person",
             "cardboard box",
+            "shipping box",
+            "delivery box",
+            "brown box",
             "parcel",
             "package",
             "backpack",
@@ -36,12 +38,9 @@ class ObjectDetector:
         self.model.predictor = None
 
     def detect_and_track(self, frame):
-        """
-        Runs YOLOWorld + ByteTrack with a short 3-frame buffer so boxes vanish immediately when someone leaves.
-        """
         results = self.model.track(
             source=frame,
-            conf=min(self.conf_threshold, 0.30),
+            conf=0.18,
             persist=True,
             tracker="custom_bytetrack.yaml",
             verbose=False
@@ -57,7 +56,7 @@ class ObjectDetector:
             conf = round(float(box.conf[0].item()), 3)
             label = self.target_classes.get(cls_id, "unknown")
 
-            # Keep higher confidence bar for people to prevent false human detections
+            # Keep strict threshold for person, allow lower threshold for angled boxes on chair
             if label == "person" and conf < max(self.conf_threshold, 0.45):
                 continue
 
@@ -74,7 +73,7 @@ class ObjectDetector:
             })
 
         return detections
-
+    
     def draw_detections(self, frame, detections):
         """
         Draws bounding boxes for People (with Name/Unknown + dwell timer) and Packages only.

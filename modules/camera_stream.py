@@ -22,6 +22,8 @@ class LiveCameraManager:
         self.config = config
         self.roi_enabled = False
         self.roi_polygon = [[0.20, 0.35], [0.80, 0.35], [0.92, 0.98], [0.08, 0.98]]
+        self.package_roi_enabled = False
+        self.package_roi_polygon = []
 
         self.cap = None
         self.running = False
@@ -52,6 +54,15 @@ class LiveCameraManager:
             saved_poly = json.loads(saved_settings.get("roi_polygon", "[]"))
             if isinstance(saved_poly, list) and len(saved_poly) >= 3:
                 self.roi_polygon = saved_poly
+        except Exception:
+            pass
+
+        self.package_roi_enabled = saved_settings.get("package_roi_enabled", "0") == "1"
+        self.package_roi_polygon = []
+        try:
+            saved_pkg_poly = json.loads(saved_settings.get("package_roi_polygon", "[]"))
+            if isinstance(saved_pkg_poly, list) and len(saved_pkg_poly) >= 3:
+                self.package_roi_polygon = saved_pkg_poly
         except Exception:
             pass
 
@@ -98,7 +109,7 @@ class LiveCameraManager:
         self._ai_thread.start()
         self._render_thread.start()
         return True
-
+    
     def stop(self):
         self.running = False
         for t in (self._reader_thread, self._ai_thread, self._render_thread):
@@ -119,6 +130,16 @@ class LiveCameraManager:
         if self.event_engine is not None:
             self.event_engine.set_roi(self.roi_enabled, self.roi_polygon)
 
+    def update_package_roi(self, package_roi_enabled, polygon=None):
+        self.package_roi_enabled = bool(package_roi_enabled)
+        if polygon is not None and isinstance(polygon, list):
+            self.package_roi_polygon = polygon
+
+        if getattr(self, "event_engine", None) is not None:
+            self.event_engine.package_roi_enabled = self.package_roi_enabled
+            if polygon is not None and isinstance(polygon, list):
+                self.event_engine.package_roi_polygon = self.package_roi_polygon
+
     def _grab_frames_loop(self):
         """Thread 1: Continuously drains camera buffer so latest_raw_frame has zero lag."""
         while self.running and self.cap is not None:
@@ -130,7 +151,7 @@ class LiveCameraManager:
                 self.latest_raw_frame = frame
 
     def _render_stream_loop(self):
-        """Thread 2: Smoothly draws fresh AI boxes onto live frames at ~25 FPS."""
+        """Thread 2: Smoothly draws fresh AI boxes and ROI polygons onto live frames at ~25 FPS."""
         while self.running:
             with self.frame_lock:
                 frame = None if self.latest_raw_frame is None else self.latest_raw_frame.copy()
@@ -155,8 +176,10 @@ class LiveCameraManager:
                 detections_copy = list(self.latest_detections) if age < 0.45 else []
 
             annotated = self.detector.draw_detections(enh_frame, detections_copy)
+            h, w = annotated.shape[:2]
+
+            # 1. Doorway Loitering ROI Overlay (Yellow)
             if self.roi_enabled and self.roi_polygon and len(self.roi_polygon) >= 3:
-                h, w = annotated.shape[:2]
                 pts = np.array(
                     [[int(pt[0] * w), int(pt[1] * h)] for pt in self.roi_polygon],
                     dtype=np.int32
@@ -172,6 +195,30 @@ class LiveCameraManager:
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.55,
                     (0, 215, 255),
+                    2
+                )
+
+            # 2. Package Drop Zone ROI Overlay (Cyan / Sky Blue)
+            pkg_enabled = getattr(self, "package_roi_enabled", False)
+            pkg_polygon = getattr(self, "package_roi_polygon", [])
+            if pkg_enabled and pkg_polygon and len(pkg_polygon) >= 3:
+                pkg_pts = np.array(
+                    [[int(pt[0] * w), int(pt[1] * h)] for pt in pkg_polygon],
+                    dtype=np.int32
+                )
+                overlay = annotated.copy()
+                cv2.fillPoly(overlay, [pkg_pts], (255, 200, 0))
+                cv2.addWeighted(overlay, 0.18, annotated, 0.82, 0, annotated)
+                cv2.polylines(annotated, [pkg_pts], isClosed=True, color=(255, 200, 0), thickness=2)
+                for pt in pkg_pts:
+                    cv2.circle(annotated, tuple(pt), 4, (255, 200, 0), -1)
+                cv2.putText(
+                    annotated,
+                    "PACKAGE DROP ZONE",
+                    (max(8, pkg_pts[0][0]), max(22, pkg_pts[0][1] - 8)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (255, 200, 0),
                     2
                 )
 
@@ -192,7 +239,7 @@ class LiveCameraManager:
                     self.latest_jpeg = buffer.tobytes()
 
             time.sleep(0.035)
-
+    
     def _dispatch_telegram_async(self, bot_token, chat_id, alert_text, snapshot_filepath, video_id, ev):
         def _send():
             sent = send_telegram_alert(
@@ -238,7 +285,9 @@ class LiveCameraManager:
                 enable_loitering=runtime_settings.get("enable_loitering", "1") == "1",
                 enable_package=runtime_settings.get("enable_package", "1") == "1",
                 roi_enabled=self.roi_enabled,
-                roi_polygon=self.roi_polygon
+                roi_polygon=self.roi_polygon,
+                package_roi_enabled=getattr(self, "package_roi_enabled", False),
+                package_roi_polygon=getattr(self, "package_roi_polygon", [])
             )
             self.event_engine = event_engine
 
@@ -254,6 +303,12 @@ class LiveCameraManager:
 
             while self.running:
                 try:
+                    # Keep live ROI zones synced if updated from UI
+                    event_engine.roi_enabled = self.roi_enabled
+                    event_engine.roi_polygon = self.roi_polygon
+                    event_engine.package_roi_enabled = getattr(self, "package_roi_enabled", False)
+                    event_engine.package_roi_polygon = getattr(self, "package_roi_polygon", [])
+
                     with self.frame_lock:
                         frame = None if self.latest_raw_frame is None else self.latest_raw_frame.copy()
 
@@ -359,7 +414,7 @@ class LiveCameraManager:
         except Exception:
             print("[SmartGuard AI Init Error]:")
             traceback.print_exc()
-            
+
     def generate_mjpeg(self):
         while self.running:
             with self.frame_lock:

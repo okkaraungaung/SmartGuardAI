@@ -42,7 +42,10 @@ DEFAULT_SETTINGS = {
     "enable_unknown": "1",
     "enable_loitering": "1",
     "enable_package": "1",
-    "enable_vehicle": "1"
+    "enable_vehicle": "1",
+    "enable_vehicle": "1",
+    "package_roi_enabled": "0",
+    "package_roi_polygon": "[]"
 }
 
 init_db(app.config["DATABASE_PATH"], DEFAULT_SETTINGS)
@@ -373,6 +376,26 @@ def serve_face(filename):
 @app.route("/results/snapshots/<filename>")
 def serve_snapshot(filename):
     return send_from_directory(app.config["SNAPSHOT_FOLDER"], filename)
+
+@app.route("/monitor/package_roi", methods=["POST"])
+def update_monitor_package_roi():
+    data = request.get_json(silent=True) or {}
+    package_roi_enabled = bool(data.get("package_roi_enabled", True))
+    polygon = data.get("polygon")
+
+    updates = {"package_roi_enabled": "1" if package_roi_enabled else "0"}
+    if polygon is not None and isinstance(polygon, list):
+        updates["package_roi_polygon"] = json.dumps(polygon)
+
+    update_settings(app.config["DATABASE_PATH"], updates)
+    if hasattr(camera_manager, "update_package_roi"):
+        camera_manager.update_package_roi(package_roi_enabled, polygon)
+    elif hasattr(camera_manager, "event_engine") and camera_manager.event_engine is not None:
+        camera_manager.event_engine.package_roi_enabled = package_roi_enabled
+        if polygon is not None:
+            camera_manager.event_engine.package_roi_polygon = polygon
+
+    return jsonify({"ok": True})
 
 
 if __name__ == "__main__":

@@ -75,6 +75,17 @@
     margin: 5px 0 0;
 }
 
+.roi-btn-group {
+    display: grid;
+    grid-template-columns: 205px 155px;
+    gap: 8px;
+}
+
+.roi-btn-group .btn {
+    width: 100%;
+    text-align: center;
+}
+
 .monitor-label {
     display: inline-flex;
     align-items: center;
@@ -683,6 +694,10 @@
     gap: 12px;
 }
 
+.roi-controls-body + .roi-controls-body {
+    border-top: 1px solid rgba(125, 184, 220, .13);
+}
+
 .roi-controls-body .form-check-label {
     color: #cde0f5;
 }
@@ -998,9 +1013,12 @@
                         </div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span id="roiStatusBadge" class="badge {{ 'bg-warning text-dark' if settings.get('roi_enabled', '1') == '1' else 'bg-secondary' }}">
-                            {{ 'ROI Zone: Active' if settings.get('roi_enabled', '1') == '1' else 'ROI Zone: Off' }}
+                            {{ 'Doorway ROI: Active' if settings.get('roi_enabled', '1') == '1' else 'Doorway ROI: Off' }}
+                        </span>
+                        <span id="pkgRoiStatusBadge" class="badge {{ 'bg-info text-dark' if settings.get('package_roi_enabled', '0') == '1' else 'bg-secondary' }}">
+                            {{ 'Package Zone: Active' if settings.get('package_roi_enabled', '0') == '1' else 'Package Zone: Full Frame' }}
                         </span>
                         <div class="camera-live-tag">
                             <span></span> LIVE
@@ -1022,26 +1040,48 @@
 
             </div>
 
-            <!-- Doorway ROI Zone Controls -->
+            <!-- Doorway ROI & Package Drop Zone Controls -->
             <div class="roi-controls-panel">
+                <!-- Row 1: Doorway Loitering ROI -->
                 <div class="roi-controls-body">
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" id="roiToggle"
-                               {{ 'checked' if settings.get('roi_enabled', '1') == '1' else '' }}
-                               onchange="toggleRoiZone()">
+                            {{ 'checked' if settings.get('roi_enabled', '1') == '1' else '' }}
+                            onchange="toggleRoiZone()">
                         <label class="form-check-label fw-semibold small" for="roiToggle">
                             Doorway ROI Zone Filter (Ignore Hallway Walk-bys)
                         </label>
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="button" id="drawRoiBtn" class="btn btn-sm btn-warning text-dark fw-semibold" onclick="startRoiDraw()">
-                            Draw 4-Point Zone on Video
+                    <div class="roi-btn-group">
+                        <button type="button" id="drawRoiBtn" class="btn btn-sm btn-warning text-dark fw-semibold" onclick="startZoneDraw('doorway')">
+                            Draw Doorway Zone (4 Pts)
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-light" onclick="resetRoiZone()">
-                            Reset Default Zone
+                            Reset Default
                         </button>
                     </div>
                 </div>
+
+                <!-- Row 2: Package Drop Zone ROI -->
+                <div class="roi-controls-body">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="pkgRoiToggle"
+                            {{ 'checked' if settings.get('package_roi_enabled', '0') == '1' else '' }}
+                            onchange="togglePackageRoiZone()">
+                        <label class="form-check-label fw-semibold small" for="pkgRoiToggle">
+                            Package Drop Zone Filter (Alert Only Inside Zone)
+                        </label>
+                    </div>
+                    <div class="roi-btn-group">
+                        <button type="button" id="drawPkgRoiBtn" class="btn btn-sm btn-info text-dark fw-semibold" onclick="startZoneDraw('package')">
+                            Draw Package Zone (4 Pts)
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-light" onclick="clearPackageRoiZone()">
+                            Clear Package Zone
+                        </button>
+                    </div>
+                </div>
+
                 <div id="roiFeedbackBanner" class="roi-feedback d-none"></div>
             </div>
 
@@ -1136,12 +1176,13 @@ function toggleNightMode() {
 }
 
 {% if is_running %}
-let drawingRoi = false;
+let activeDrawMode = null; // "doorway" | "package" | null
 let roiPoints = [];
 const streamImg = document.getElementById("liveStreamImg");
 const roiCanvas = document.getElementById("roiCanvas");
 const feedbackBanner = document.getElementById("roiFeedbackBanner");
 const roiStatusBadge = document.getElementById("roiStatusBadge");
+const pkgRoiStatusBadge = document.getElementById("pkgRoiStatusBadge");
 
 function showRoiMessage(text, styleClass) {
     feedbackBanner.className = "roi-feedback " + styleClass;
@@ -1161,7 +1202,8 @@ function renderPreviewPoints() {
     ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
     if (roiPoints.length === 0) return;
 
-    ctx.strokeStyle = "#ffc107";
+    const strokeColor = activeDrawMode === "package" ? "#38bdf8" : "#ffc107";
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
     roiPoints.forEach((pt, idx) => {
@@ -1176,7 +1218,7 @@ function renderPreviewPoints() {
     roiPoints.forEach((pt, idx) => {
         const px = pt[0] * roiCanvas.width;
         const py = pt[1] * roiCanvas.height;
-        ctx.fillStyle = "#ffc107";
+        ctx.fillStyle = strokeColor;
         ctx.beginPath();
         ctx.arc(px, py, 7, 0, Math.PI * 2);
         ctx.fill();
@@ -1187,14 +1229,19 @@ function renderPreviewPoints() {
     });
 }
 
-function startRoiDraw() {
-    drawingRoi = true;
+function startZoneDraw(mode) {
+    activeDrawMode = mode;
     roiPoints = [];
     syncCanvasSize();
     roiCanvas.style.pointerEvents = "auto";
     roiCanvas.style.cursor = "crosshair";
     renderPreviewPoints();
-    showRoiMessage("Click 4 corners directly on the live video above (0/4 clicked)...", "bg-warning-subtle text-dark");
+
+    if (mode === "package") {
+        showRoiMessage("Click 4 corners on the live video to define the Package Drop Zone (0/4 clicked)...", "bg-info-subtle text-dark");
+    } else {
+        showRoiMessage("Click 4 corners on the live video to define the Doorway ROI Zone (0/4 clicked)...", "bg-warning-subtle text-dark");
+    }
 }
 
 async function toggleRoiZone() {
@@ -1205,12 +1252,12 @@ async function toggleRoiZone() {
         body: JSON.stringify({ roi_enabled: enabled })
     });
     roiStatusBadge.className = "badge " + (enabled ? "bg-warning text-dark" : "bg-secondary");
-    roiStatusBadge.innerText = enabled ? "ROI Zone: Active" : "ROI Zone: Off";
+    roiStatusBadge.innerText = enabled ? "Doorway ROI: Active" : "Doorway ROI: Off";
     showRoiMessage(enabled ? "Doorway ROI Zone enabled." : "Doorway ROI Zone disabled (monitoring full frame).", "bg-info-subtle text-dark");
 }
 
 async function resetRoiZone() {
-    drawingRoi = false;
+    activeDrawMode = null;
     roiPoints = [];
     roiCanvas.style.pointerEvents = "none";
     const ctx = roiCanvas.getContext("2d");
@@ -1224,13 +1271,48 @@ async function resetRoiZone() {
         body: JSON.stringify({ roi_enabled: true, polygon: defaultPoly })
     });
     roiStatusBadge.className = "badge bg-warning text-dark";
-    roiStatusBadge.innerText = "ROI Zone: Active";
+    roiStatusBadge.innerText = "Doorway ROI: Active";
     showRoiMessage("Reset to default Doorway ROI Zone.", "bg-success-subtle text-success");
+}
+
+async function togglePackageRoiZone() {
+    const enabled = document.getElementById("pkgRoiToggle").checked;
+    await fetch("{{ url_for('update_monitor_package_roi') }}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ package_roi_enabled: enabled })
+    });
+    pkgRoiStatusBadge.className = "badge " + (enabled ? "bg-info text-dark" : "bg-secondary");
+    pkgRoiStatusBadge.innerText = enabled ? "Package Zone: Active" : "Package Zone: Full Frame";
+    showRoiMessage(
+        enabled
+            ? "Package Drop Zone filter enabled (only packages inside zone trigger alerts)."
+            : "Package Drop Zone filter disabled (monitoring full frame for packages).",
+        "bg-info-subtle text-dark"
+    );
+}
+
+async function clearPackageRoiZone() {
+    activeDrawMode = null;
+    roiPoints = [];
+    roiCanvas.style.pointerEvents = "none";
+    const ctx = roiCanvas.getContext("2d");
+    ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
+
+    document.getElementById("pkgRoiToggle").checked = false;
+    await fetch("{{ url_for('update_monitor_package_roi') }}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ package_roi_enabled: false, polygon: [] })
+    });
+    pkgRoiStatusBadge.className = "badge bg-secondary";
+    pkgRoiStatusBadge.innerText = "Package Zone: Full Frame";
+    showRoiMessage("Package Drop Zone cleared.", "bg-secondary-subtle text-dark");
 }
 
 if (roiCanvas) {
     roiCanvas.addEventListener("click", async (e) => {
-        if (!drawingRoi) return;
+        if (!activeDrawMode) return;
         const rect = roiCanvas.getBoundingClientRect();
         const nx = Number(((e.clientX - rect.left) / rect.width).toFixed(3));
         const ny = Number(((e.clientY - rect.top) / rect.height).toFixed(3));
@@ -1238,29 +1320,51 @@ if (roiCanvas) {
         renderPreviewPoints();
 
         if (roiPoints.length < 4) {
-            showRoiMessage(`Corner ${roiPoints.length}/4 placed. Click ${4 - roiPoints.length} more corner(s)...`, "bg-warning-subtle text-dark");
+            const zoneLabel = activeDrawMode === "package" ? "Package Zone" : "Doorway Zone";
+            showRoiMessage(`${zoneLabel} corner ${roiPoints.length}/4 placed. Click ${4 - roiPoints.length} more corner(s)...`, "bg-warning-subtle text-dark");
         } else {
-            drawingRoi = false;
+            const finishedMode = activeDrawMode;
+            activeDrawMode = null;
             roiCanvas.style.pointerEvents = "none";
-            document.getElementById("roiToggle").checked = true;
 
-            const resp = await fetch("{{ url_for('update_monitor_roi') }}", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ roi_enabled: true, polygon: roiPoints })
-            });
-            const res = await resp.json();
+            if (finishedMode === "package") {
+                document.getElementById("pkgRoiToggle").checked = true;
+                const resp = await fetch("{{ url_for('update_monitor_package_roi') }}", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ package_roi_enabled: true, polygon: roiPoints })
+                });
+                const res = await resp.json();
 
-            // Clear temporary canvas overlay after 600ms once backend stream renders the new polygon
-            setTimeout(() => {
-                const ctx = roiCanvas.getContext("2d");
-                ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
-            }, 600);
+                setTimeout(() => {
+                    const ctx = roiCanvas.getContext("2d");
+                    ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
+                }, 600);
 
-            if (res.ok) {
-                roiStatusBadge.className = "badge bg-warning text-dark";
-                roiStatusBadge.innerText = "ROI Zone: Active";
-                showRoiMessage("Custom 4-Point Doorway ROI Zone saved and active on stream!", "bg-success-subtle text-success");
+                if (res.ok) {
+                    pkgRoiStatusBadge.className = "badge bg-info text-dark";
+                    pkgRoiStatusBadge.innerText = "Package Zone: Active";
+                    showRoiMessage("Custom 4-Point Package Drop Zone saved and active on stream!", "bg-success-subtle text-success");
+                }
+            } else {
+                document.getElementById("roiToggle").checked = true;
+                const resp = await fetch("{{ url_for('update_monitor_roi') }}", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ roi_enabled: true, polygon: roiPoints })
+                });
+                const res = await resp.json();
+
+                setTimeout(() => {
+                    const ctx = roiCanvas.getContext("2d");
+                    ctx.clearRect(0, 0, roiCanvas.width, roiCanvas.height);
+                }, 600);
+
+                if (res.ok) {
+                    roiStatusBadge.className = "badge bg-warning text-dark";
+                    roiStatusBadge.innerText = "Doorway ROI: Active";
+                    showRoiMessage("Custom 4-Point Doorway ROI Zone saved and active on stream!", "bg-success-subtle text-success");
+                }
             }
         }
     });

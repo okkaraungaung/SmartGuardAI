@@ -13,7 +13,9 @@ class SecurityEventEngine:
         enable_loitering=True,
         enable_package=True,
         roi_enabled=True,
-        roi_polygon=None
+        roi_polygon=None,
+        package_roi_enabled=False,
+        package_roi_polygon=None
     ):
         self.loitering_threshold = float(loitering_threshold)
         self.cooldown_seconds = float(cooldown_seconds)
@@ -21,6 +23,7 @@ class SecurityEventEngine:
         self.enable_loitering = enable_loitering
         self.enable_package = enable_package
         self.roi_enabled = bool(roi_enabled)
+        self.package_roi_enabled = bool(package_roi_enabled)
 
         # Normalized 4-point doorway trapezoid [[x, y], ...] in [0.0, 1.0]
         self.roi_polygon = roi_polygon or [
@@ -30,10 +33,13 @@ class SecurityEventEngine:
             [0.08, 0.98]
         ]
 
+        # Normalized 4-point package drop zone [[x, y], ...] in [0.0, 1.0]
+        self.package_roi_polygon = package_roi_polygon or []
+
         self.alert_history = {}
         self.generated_events = []
 
-        # Track per-person ROI dwell time: tid -> {"roi_enter_time": float, "in_roi": bool}
+        # Track per-person ROI dwell time: tid -> {"unknown_roi_enter": float, "counting": bool}
         self.roi_dwell_state = {}
 
         # Track stationary packages for theft/removal detection:
@@ -57,35 +63,78 @@ class SecurityEventEngine:
         return pts
 
     def is_inside_roi(self, bbox, frame_shape):
-        if not self.roi_enabled:
+        """Returns True if Doorway ROI is disabled or if the person's lower body / center is inside roi_polygon."""
+        if not self.roi_enabled or not self.roi_polygon or len(self.roi_polygon) < 3:
             return True
+
+        h, w = frame_shape[:2]
         x1, y1, x2, y2 = bbox
-        # Ground-contact foot point (bottom-center of person bounding box)
-        foot_x = float((x1 + x2) / 2.0)
-        foot_y = float(y2)
-        poly = self.get_pixel_polygon(frame_shape)
-        return cv2.pointPolygonTest(poly, (foot_x, foot_y), False) >= 0
+        poly = np.array(
+            [[int(px * w), int(py * h)] for px, py in self.roi_polygon],
+            dtype=np.int32
+        )
+
+        # Check lower-torso point (75% height) and center point so shoes extending past bottom edge don't flip to Outside ROI
+        cx = float((x1 + x2) / 2.0)
+        cy = float((y1 + y2) / 2.0)
+        lower_y = float(y1 + 0.75 * (y2 - y1))
+
+        in_lower = cv2.pointPolygonTest(poly, (cx, lower_y), False) >= 0
+        in_center = cv2.pointPolygonTest(poly, (cx, cy), False) >= 0
+        return bool(in_lower or in_center)
+
+    def is_inside_package_roi(self, bbox, frame_shape):
+        """Returns True if Package Zone is disabled/unconfigured, or if the package's center lies inside package_roi_polygon."""
+        if not self.package_roi_enabled or not self.package_roi_polygon or len(self.package_roi_polygon) < 3:
+            return True
+        h, w = frame_shape[:2]
+        x1, y1, x2, y2 = bbox
+        # Use bounding-box center so boxes resting on elevated chairs stay reliably inside the zone
+        pt = (float((x1 + x2) / 2.0), float((y1 + y2) / 2.0))
+        poly = np.array([[int(px * w), int(py * h)] for px, py in self.package_roi_polygon], dtype=np.int32)
+        return cv2.pointPolygonTest(poly, pt, False) >= 0
 
     def draw_roi_overlay(self, frame):
-        if not self.roi_enabled:
-            return frame
-        poly = self.get_pixel_polygon(frame.shape)
-        overlay = frame.copy()
-        cv2.fillPoly(overlay, [poly], (255, 200, 0))
-        cv2.addWeighted(overlay, 0.14, frame, 0.86, 0, frame)
-        cv2.polylines(frame, [poly], isClosed=True, color=(255, 200, 0), thickness=2)
-        top_pt = tuple(poly[0])
-        cv2.putText(
-            frame,
-            "DOORWAY ROI ZONE",
-            (max(8, top_pt[0]), max(20, top_pt[1] - 8)),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            (255, 220, 0),
-            2
-        )
-        return frame
+        h, w = frame.shape[:2]
 
+        # 1. Doorway Loitering ROI (Yellow)
+        if self.roi_enabled and self.roi_polygon and len(self.roi_polygon) >= 3:
+            poly = np.array([[int(px * w), int(py * h)] for px, py in self.roi_polygon], dtype=np.int32)
+            overlay = frame.copy()
+            cv2.fillPoly(overlay, [poly], (0, 220, 255))
+            cv2.addWeighted(overlay, 0.14, frame, 0.86, 0, frame)
+            cv2.polylines(frame, [poly], True, (0, 220, 255), 2)
+            cv2.putText(
+                frame,
+                "DOORWAY ZONE",
+                tuple(poly[0]),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (0, 220, 255),
+                2
+            )
+
+        # 2. Package Drop Zone ROI (Cyan / Sky Blue)
+        if self.package_roi_enabled and self.package_roi_polygon and len(self.package_roi_polygon) >= 3:
+            pkg_poly = np.array([[int(px * w), int(py * h)] for px, py in self.package_roi_polygon], dtype=np.int32)
+            overlay = frame.copy()
+            cv2.fillPoly(overlay, [pkg_poly], (255, 200, 0))
+            cv2.addWeighted(overlay, 0.18, frame, 0.82, 0, frame)
+            cv2.polylines(frame, [pkg_poly], True, (255, 200, 0), 2)
+            for idx, pt in enumerate(pkg_poly):
+                cv2.circle(frame, tuple(pt), 5, (255, 200, 0), -1)
+            cv2.putText(
+                frame,
+                "PACKAGE ZONE",
+                tuple(pkg_poly[0]),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                (255, 200, 0),
+                2
+            )
+
+        return frame
+    
     def _can_trigger(self, key, timestamp):
         last_time = self.alert_history.get(key)
         if last_time is None or (timestamp - last_time) >= self.cooldown_seconds:
@@ -99,9 +148,52 @@ class SecurityEventEngine:
         cv2.imwrite(filepath, annotated_frame)
         return filename, filepath
 
+    def is_inside_roi(self, bbox, frame_shape):
+        """Returns True if Doorway ROI is disabled or if the person's lower torso / center is inside roi_polygon."""
+        if not self.roi_enabled or not self.roi_polygon or len(self.roi_polygon) < 3:
+            return True
+
+        h, w = frame_shape[:2]
+        x1, y1, x2, y2 = bbox
+        poly = np.array(
+            [[int(px * w), int(py * h)] for px, py in self.roi_polygon],
+            dtype=np.int32
+        )
+
+        cx = float((x1 + x2) / 2.0)
+        cy = float((y1 + y2) / 2.0)
+        lower_y = float(y1 + 0.75 * (y2 - y1))
+
+        in_lower = cv2.pointPolygonTest(poly, (cx, lower_y), False) >= 0
+        in_center = cv2.pointPolygonTest(poly, (cx, cy), False) >= 0
+        return bool(in_lower or in_center)
+
+    def is_inside_package_roi(self, bbox, frame_shape):
+        """Returns True if Package Zone is disabled/unconfigured, or if the package's center lies inside package_roi_polygon."""
+        if not self.package_roi_enabled or not self.package_roi_polygon or len(self.package_roi_polygon) < 3:
+            return True
+
+        h, w = frame_shape[:2]
+        x1, y1, x2, y2 = bbox
+        pt = (float((x1 + x2) / 2.0), float((y1 + y2) / 2.0))
+        poly = np.array(
+            [[int(px * w), int(py * h)] for px, py in self.package_roi_polygon],
+            dtype=np.int32
+        )
+        return cv2.pointPolygonTest(poly, pt, False) >= 0
+
     def evaluate_frame(self, detections, tracker_mgr, annotated_frame, snapshot_dir, video_basename, timestamp):
         new_events = []
         frame_shape = annotated_frame.shape
+
+        # Sync live detection ROI flags immediately for accurate bounding-box labels
+        det_by_tid = {}
+        for det in detections:
+            if det["label"] == "person":
+                in_roi = self.is_inside_roi(det["bbox"], frame_shape)
+                det["in_roi"] = in_roi
+                if det.get("track_id") is not None:
+                    det_by_tid[det["track_id"]] = det
 
         # Track whether any Unknown person or Registered family member is currently present
         unknown_present_ids = []
@@ -122,7 +214,8 @@ class SecurityEventEngine:
                 self.roi_dwell_state.pop(tid, None)
                 continue
 
-            in_roi = self.is_inside_roi(info["last_bbox"], frame_shape)
+            bbox = det_by_tid[tid]["bbox"] if tid in det_by_tid else info["last_bbox"]
+            in_roi = self.is_inside_roi(bbox, frame_shape)
             is_unknown = (info["name"] == "Unknown")
             state = self.roi_dwell_state.get(tid)
 
@@ -139,6 +232,9 @@ class SecurityEventEngine:
 
             info["in_roi"] = in_roi
             info["roi_dwell"] = roi_dwell
+            if tid in det_by_tid:
+                det_by_tid[tid]["in_roi"] = in_roi
+                det_by_tid[tid]["dwell_time"] = roi_dwell
 
             if not is_unknown or not in_roi:
                 continue
@@ -158,11 +254,20 @@ class SecurityEventEngine:
                         "video_timestamp": timestamp
                     })
 
-        # 2. Package Arrival & Stationary Anchor Registration
+        # 2. Package Arrival & Stationary Anchor Registration (Package Zone Only)
+        package_classes = {
+            "cardboard box", "shipping box", "delivery box", "brown box",
+            "parcel", "package", "backpack", "handbag", "suitcase"
+        }
         current_packages = []
         for det in detections:
             lbl = det["label"]
-            if lbl in {"cardboard box", "parcel", "package", "backpack", "handbag", "suitcase"}:
+            if lbl in package_classes:
+                in_pkg_zone = self.is_inside_package_roi(det["bbox"], frame_shape)
+                det["in_package_roi"] = in_pkg_zone
+                if not in_pkg_zone:
+                    continue
+
                 x1, y1, x2, y2 = det["bbox"]
                 cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
                 current_packages.append((lbl, (cx, cy), det["bbox"], det["confidence"]))
@@ -175,8 +280,8 @@ class SecurityEventEngine:
                         )
                         new_events.append({
                             "event_type": "Package Detected",
-                            "severity": "Info",
-                            "description": f"Package/bag ({lbl}, conf {det['confidence']:.2f}) detected at entrance at {timestamp}s.",
+                            "severity": "Warning",
+                            "description": f"Package/bag ({lbl}, conf {det['confidence']:.2f}) detected inside Package Zone at {timestamp}s.",
                             "snapshot_filename": snap_name,
                             "snapshot_filepath": snap_path,
                             "video_timestamp": timestamp
